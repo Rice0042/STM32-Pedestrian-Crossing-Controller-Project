@@ -1,23 +1,35 @@
+/*
+ * board.c
+ * Hardware layer: set up the clock, LED pins, button interrupt, and physical light outputs.
+ * Educational STM32F407 Discovery / RTX5 project.
+ */
+
 #include "board.h"
 
+/* All four onboard colored LEDs use port D. */
 #define LED_PORT GPIOD
 #define GREEN GPIO_PIN_12
 #define YELLOW GPIO_PIN_13
 #define RED GPIO_PIN_14
 #define WALK GPIO_PIN_15
 
+/* Private clock setup; only board.c needs this helper. */
 static void SystemClock_Config(void);
 
+/* Runs once at power-up to prepare the microcontroller hardware. */
 void Board_Init(void)
 {
     GPIO_InitTypeDef gpio = {0};
+    /* Start STM32 HAL before configuring the system clock. */
     HAL_Init();
     SystemClock_Config();
     SystemCoreClockUpdate();
 
+    /* Turn on the GPIO peripheral clocks before touching their pins. */
     __HAL_RCC_GPIOD_CLK_ENABLE();
     __HAL_RCC_GPIOA_CLK_ENABLE();
 
+    /* Set the four LED pins as outputs so the program can light them. */
     gpio.Pin = GREEN | YELLOW | RED | WALK;
     gpio.Mode = GPIO_MODE_OUTPUT_PP;
     gpio.Pull = GPIO_NOPULL;
@@ -25,20 +37,24 @@ void Board_Init(void)
     HAL_GPIO_Init(LED_PORT, &gpio);
 
     /* B1 on PA0 is active-high on STM32F407 Discovery. */
+    /* Set PA0 as a rising-edge interrupt input for the blue button. */
     gpio.Pin = GPIO_PIN_0;
     gpio.Mode = GPIO_MODE_IT_RISING;
     gpio.Pull = GPIO_NOPULL;
     HAL_GPIO_Init(GPIOA, &gpio);
 
     /* Check IRQ priority against your RTX5 configuration. */
+    /* Enable the interrupt; priority must be allowed by your RTX5 setup. */
     HAL_NVIC_SetPriority(EXTI0_IRQn, 5, 0);
     HAL_NVIC_EnableIRQ(EXTI0_IRQn);
     Board_Display(LIGHT_GREEN);
 }
 
+/* Called by the output task to show the selected light pattern. */
 void Board_Display(LightState state)
 {
     uint16_t on = 0;
+    /* Pick which LEDs should be ON for this state. */
     switch (state) {
         case LIGHT_GREEN:  on = GREEN; break;
         case LIGHT_YELLOW: on = YELLOW; break;
@@ -53,6 +69,7 @@ void Board_Display(LightState state)
         GPIO_PIN_RESET);
 }
 
+/* Configure the PLL/clock tree; settings assume an 8 MHz HSE source. */
 static void SystemClock_Config(void)
 {
     RCC_OscInitTypeDef osc = {0};
@@ -78,6 +95,7 @@ static void SystemClock_Config(void)
         Error_Handler();
 }
 
+/* If initialization fails, show red and stop instead of continuing. */
 void Error_Handler(void)
 {
     __disable_irq();
